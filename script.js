@@ -11,17 +11,17 @@ ffmpeg.setFfmpegPath(ffmpegInstaller.path);
  * @param {string} inputFile - Ruta del archivo de origen (ej: video.mp4, audio.ogg)
  * @param {string} outputFolder - Carpeta donde se guardará (opcional)
  */
-const convertToMp3 = (inputFile, outputFolder = './output') => {
-    
+const convertToMp3 = (inputFile, outputFolder = path.join(__dirname, 'output')) => new Promise((resolve, reject) => {
+
     // Validar que el archivo existe
     if (!fs.existsSync(inputFile)) {
         console.error(`❌ El archivo ${inputFile} no existe.`);
-        return;
+        return reject(new Error('archivo no existe'));
     }
 
     // Crear carpeta de salida si no existe
     if (!fs.existsSync(outputFolder)){
-        fs.mkdirSync(outputFolder);
+        fs.mkdirSync(outputFolder, { recursive: true });
     }
 
     // Obtener el nombre del archivo sin la extensión original
@@ -45,18 +45,34 @@ const convertToMp3 = (inputFile, outputFolder = './output') => {
         })
         .on('error', (err) => {
             console.error(`\n❌ Error al convertir: ${err.message}`);
+            reject(err);
         })
         .on('end', () => {
             console.log(`\n✅ Conversión completada exitosamente: ${outputPath}`);
+            resolve(outputPath);
         })
-        
+
         // 3. Guardar archivo
         .save(outputPath);
-};
+});
 
-// --- EJEMPLO DE USO ---
+// --- USO: node script.js "ruta\al\archivo.mkv" [otra.mp4 ...] ---
+const files = process.argv.slice(2);
 
-// Puedes probar con diferentes formatos:
-// convertToMp3('mi_video.mp4');
-// convertToMp3('grabacion.mkv');
-convertToMp3('C:\\Users\\jaraujo\\Videos\\2026-09-16 15-31-38.mkv');
+if (files.length === 0) {
+    console.error('Uso: node script.js "ruta\\al\\archivo.mkv" [otro.mp4 ...]');
+    console.error('Los .mp3 salen en la carpeta output/ del conversor.');
+    process.exit(1);
+}
+
+(async () => {
+    let fallos = 0;
+    for (const f of files) {
+        try {
+            await convertToMp3(f);
+        } catch {
+            fallos++;
+        }
+    }
+    process.exit(fallos ? 1 : 0);
+})();
