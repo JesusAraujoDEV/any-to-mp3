@@ -11,7 +11,7 @@ ffmpeg.setFfmpegPath(ffmpegInstaller.path);
  * @param {string} inputFile - Ruta del archivo de origen (ej: video.mp4, audio.ogg)
  * @param {string} outputFolder - Carpeta donde se guardará (opcional)
  */
-const convertToMp3 = (inputFile, outputFolder = path.join(__dirname, 'output')) => new Promise((resolve, reject) => {
+const convertToMp3 = (inputFile, outputFolder = path.join(__dirname, 'output'), onProgress) => new Promise((resolve, reject) => {
 
     // Validar que el archivo existe
     if (!fs.existsSync(inputFile)) {
@@ -41,7 +41,8 @@ const convertToMp3 = (inputFile, outputFolder = path.join(__dirname, 'output')) 
         .on('progress', (progress) => {
             // Nota: 'percent' puede ser indefinido en algunos formatos, usamos timemark como respaldo
             const percent = progress.percent ? progress.percent.toFixed(2) : 'calculando';
-            process.stdout.write(`⏳ Procesando: ${percent}% completado... \r`);
+            if (onProgress) onProgress(progress.percent || 0);
+            else process.stdout.write(`⏳ Procesando: ${percent}% completado... \r`);
         })
         .on('error', (err) => {
             console.error(`\n❌ Error al convertir: ${err.message}`);
@@ -56,7 +57,10 @@ const convertToMp3 = (inputFile, outputFolder = path.join(__dirname, 'output')) 
         .save(outputPath);
 });
 
+module.exports = { convertToMp3 };
+
 // --- USO: node script.js "ruta\al\archivo.mkv" [otra.mp4 ...] ---
+if (require.main === module) {
 const files = process.argv.slice(2);
 
 if (files.length === 0) {
@@ -64,6 +68,18 @@ if (files.length === 0) {
     console.error('Los .mp3 salen en la carpeta output/ del conversor.');
     process.exit(1);
 }
+
+// Ordena output/ en ANIO/mes/{audio,texto}/ tras convertir (ordenar_output.py).
+const ordenarOutput = () => {
+    try {
+        const { spawnSync } = require('child_process');
+        const py = process.platform === 'win32' ? 'python' : 'python3';
+        console.log('🗂️  Ordenando output/ por fecha...');
+        spawnSync(py, [path.join(__dirname, 'ordenar_output.py')], { stdio: 'inherit' });
+    } catch (e) {
+        console.error(`(no se pudo ordenar output/: ${e.message})`);
+    }
+};
 
 (async () => {
     let fallos = 0;
@@ -74,5 +90,7 @@ if (files.length === 0) {
             fallos++;
         }
     }
+    if (fallos < files.length) ordenarOutput(); // hubo al menos una conversion
     process.exit(fallos ? 1 : 0);
 })();
+}

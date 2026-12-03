@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Any to MP3</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
+    --line: rgba(0,0,0,.08); --accent: #0071e3; --accent-soft: rgba(0,113,227,.08);
+    --ok: #34c759; --err: #ff3b30; --track: #e8e8ed;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1e; --card: #2c2c2e; --text: #f5f5f7; --muted: #98989d;
+      --line: rgba(255,255,255,.08); --accent: #0a84ff; --accent-soft: rgba(10,132,255,.14);
+      --ok: #30d158; --err: #ff453a; --track: #3a3a3c;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.3);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; user-select: none; overflow: hidden;
+  }
+  .titlebar { height: 40px; -webkit-app-region: drag; display: flex; align-items: center; padding: 0 18px;
+    font-size: 13px; font-weight: 600; color: var(--muted); flex: none; }
+  main { flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 4px 24px 20px; min-height: 0; }
+
+  header h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  header p { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+  .steps { display: flex; gap: 8px; font-size: 12px; color: var(--muted); }
+  .steps span { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); }
+  .steps b { width: 18px; height: 18px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center; font-size: 11px; }
+
+  .drop {
+    flex: none; border: 2px dashed var(--line); border-radius: 20px; background: var(--card); box-shadow: var(--shadow);
+    padding: 30px 20px; text-align: center; cursor: pointer; transition: all .2s ease;
+  }
+  .drop:hover { border-color: var(--accent); }
+  body.dragging .drop { border-color: var(--accent); background: var(--accent-soft); transform: scale(1.01); }
+  .drop svg { width: 44px; height: 44px; color: var(--accent); margin-bottom: 10px; transition: transform .2s; }
+  body.dragging .drop svg { transform: translateY(-4px); }
+  .drop strong { display: block; font-size: 16px; font-weight: 600; }
+  .drop small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .drop .btn { margin-top: 14px; }
+
+  .btn { font: inherit; font-size: 13px; font-weight: 500; border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer;
+    background: var(--accent); color: #fff; transition: filter .15s; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn.ghost { background: var(--accent-soft); color: var(--accent); }
+
+  .list-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--muted); }
+  .list-head .btn { padding: 4px 12px; font-size: 12px; }
+  ul { list-style: none; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; }
+  ul:empty::after { content: "Aún no hay conversiones. ¡Arrastra tu primer archivo!"; color: var(--muted); font-size: 13px; text-align: center; padding: 24px 0; }
+
+  li { background: var(--card); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); animation: in .25s ease; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none;
+    background: var(--accent-soft); color: var(--accent); font-size: 16px; }
+  li.done .icon { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  li.error .icon { background: color-mix(in srgb, var(--err) 15%, transparent); color: var(--err); }
+  .info { flex: 1; min-width: 0; }
+  .name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .pct { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .bar { height: 4px; background: var(--track); border-radius: 4px; margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .3s ease; }
+  li.waiting .bar i { width: 0; }
+  li.done .bar, li.error .bar { display: none; }
+  .path { display: none; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg);
+    font: 12px ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--muted); word-break: break-all; user-select: text; }
+  li.done .path { display: block; }
+  .actions { display: none; gap: 8px; margin-top: 10px; }
+  li.done .actions { display: flex; }
+</style>
+</head>
+<body>
+  <div class="titlebar">Any to MP3</div>
+  <main>
+    <header>
+      <h1>Convierte a MP3</h1>
+      <p>Videos, notas de voz, grabaciones… lo que sea, en audio listo para escuchar.</p>
+    </header>
+
+    <div class="steps">
+      <span><b>1</b>Arrastra</span>
+      <span><b>2</b>Mira el progreso</span>
+      <span><b>3</b>Abre tu MP3</span>
+    </div>
+
+    <div class="drop" id="drop" role="button" tabindex="0">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+      </svg>
+      <strong>Suelta tus archivos aquí</strong>
+      <small>MP4, MKV, MOV, M4A, OGG, WAV… puedes soltar varios a la vez</small>
+      <button class="btn" tabindex="-1">Elegir archivos</button>
+    </div>
+
+    <div class="list-head">
+      <span id="summary">Conversiones</span>
+      <button class="btn ghost" id="openOut">Abrir carpeta output</button>
+    </div>
+    <ul id="list"></ul>
+  </main>
+
+<script>
+  const list = document.getElementById('list');
+  const summary = document.getElementById('summary');
+  const queue = [];
+  let busy = false, nextId = 0, total = 0, ok = 0;
+
+  const add = (file) => {
+    const id = nextId++;
+    const li = document.createElement('li');
+    li.className = 'waiting';
+    li.innerHTML = `
+      <div class="row">
+        <div class="icon">♪</div>
+        <div class="info"><div class="name"></div><div class="status">En cola…</div></div>
+        <div class="pct"></div>
+      </div>
+      <div class="bar"><i></i></div>
+      <div class="path"></div>
+      <div class="actions">
+        <button class="btn" data-a="reveal">Mostrar en carpeta</button>
+        <button class="btn ghost" data-a="copy">Copiar ruta</button>
+      </div>`;
+    li.querySelector('.name').textContent = file.split(/[\\/]/).pop();
+    li.querySelector('.name').title = file;
+    list.prepend(li);
+    queue.push({ id, file, li });
+    total++; render(); run();
+  };
+
+  const render = () => summary.textContent = total ? `Conversiones · ${ok} de ${total} listas` : 'Conversiones';
+
+  const run = async () => {
+    if (busy || !queue.length) return;
+    busy = true;
+    const { id, file, li } = queue.shift();
+    const $ = (s) => li.querySelector(s);
+    li.className = 'working'; li.dataset.id = id;
+    $('.status').textContent = 'Convirtiendo…'; $('.pct').textContent = '0%';
+    try {
+      const out = await window.api.convert(id, file);
+      li.className = 'done'; ok++;
+      $('.icon').textContent = '✓'; $('.pct').textContent = '';
+      $('.status').textContent = '¡Listo! Tu MP3 quedó aquí:';
+      $('.path').textContent = out;
+      $('[data-a=reveal]').onclick = () => window.api.reveal(out);
+      $('[data-a=copy]').onclick = (e) => { window.api.copy(out); e.target.textContent = 'Copiada ✓'; setTimeout(() => e.target.textContent = 'Copiar ruta', 1500); };
+    } catch (err) {
+      li.className = 'error';
+      $('.icon').textContent = '!'; $('.pct').textContent = '';
+      $('.status').textContent = 'No se pudo convertir: ' + String(err.message || err).replace(/^Error invoking remote method 'convert': (Error: )?/, '');
+    }
+    render(); busy = false; run();
+  };
+
+  window.api.onProgress((id, pct) => {
+    const li = list.querySelector(`li[data-id="${id}"]`);
+    if (!li) return;
+    li.querySelector('.bar i').style.width = pct + '%';
+    li.querySelector('.pct').textContent = pct + '%';
+  });
+
+  // Arrastrar y soltar en toda la ventana
+  let depth = 0;
+  addEventListener('dragenter', (e) => { e.preventDefault(); depth++; document.body.classList.add('dragging'); });
+  addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('dragging'); } });
+  addEventListener('dragover', (e) => e.preventDefault());
+  addEventListener('drop', (e) => {
+    e.preventDefault(); depth = 0; document.body.classList.remove('dragging');
+    [...e.dataTransfer.files].map(window.api.pathFor).filter(Boolean).forEach(add);
+  });
+
+  const pick = async () => (await window.api.pick()).forEach(add);
+  document.getElementById('drop').onclick = pick;
+  document.getElementById('drop').onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && pick();
+  document.getElementById('openOut').onclick = () => window.api.openOutput();
+</script>
+</body>
+</html>
