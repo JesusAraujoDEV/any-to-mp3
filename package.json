@@ -2,10 +2,10 @@
   "name": "any-to-mp3",
   "version": "1.0.0",
   "description": "> Una herramienta robusta y ligera para convertir archivos de video (MP4, MKV, AVI) y audio (OGG, WAV) a formato MP3 de alta calidad.",
-  "main": "index.js",
+  "main": "app/main.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "app": "electron app"
+    "app": "electron ."
   },
   "repository": {
     "type": "git",
