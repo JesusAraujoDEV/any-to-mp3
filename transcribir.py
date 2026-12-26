@@ -43,3 +43,10 @@ for seg in segments:
     print(f"[{ts(seg.start)}] {line}", flush=True)
 txt.close(); srt.close()
 print(f">> LISTO. Texto: {OUT}.txt  |  Subtitulos: {OUT}.srt", flush=True)
+
+# Ordena output/ en ANIO/mes/{audio,texto}/ (el .txt/.srt van a texto/).
+try:
+    import ordenar_output
+    ordenar_output.ordenar_todo()
+except Exception as e:
+    print(f"(no se pudo ordenar output/: {e})", flush=True)
